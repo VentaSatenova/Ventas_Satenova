@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Categoría",
+      "description": "Categorías de productos",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "orderIndex": { "type": "number" }
+      },
+      "required": ["id", "name"]
+    },
+    "Brand": {
+      "title": "Marca",
+      "description": "Marcas de productos",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "logo": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Product": {
+      "title": "Producto",
+      "description": "Productos disponibles para la venta",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "image": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "brand": { "type": "string" },
+        "isSystem": { "type": "boolean" },
+        "inStock": { "type": "boolean" },
+        "orderIndex": { "type": "number" }
+      },
+      "required": ["id", "name", "price", "categoryId"]
+    },
+    "Request": {
+      "title": "Solicitud",
+      "description": "Solicitudes de pedido o valoraciones de clientes",
+      "type": "object",
+      "properties": {
+        "tipo": { "type": "string", "enum": ["VALORACION", "PEDIDO"] },
+        "cliente": {
+          "type": "object",
+          "properties": {
+            "nombre": { "type": "string" },
+            "email": { "type": "string", "format": "email" },
+            "telefono": { "type": "string" }
+          },
+          "required": ["nombre", "email", "telefono"]
+        },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "resumen_pedido": { "type": "array", "items": { "type": "object" } },
+        "total_estimado": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Marca de tiempo del servidor" }
+      },
+      "required": ["tipo", "cliente", "timestamp", "resumen_pedido", "total_estimado", "createdAt"]
+    },
+    "Setting": {
+      "title": "Ajuste",
+      "description": "Ajustes globales de la aplicación",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "adminEmail": { "type": "string", "format": "email" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminEmail", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Colección de categorías de productos"
+    },
+    "/brands/{brandId}": {
+      "schema": "Brand",
+      "description": "Colección de marcas de productos"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Colección de productos individuales"
+    },
+    "/requests/{requestId}": {
+      "schema": "Request",
+      "description": "Colección de solicitudes de pedido de clientes"
+    },
+    "/settings/{settingId}": {
+      "schema": "Setting",
+      "description": "Colección de ajustes del sistema"
+    }
+  }
+}

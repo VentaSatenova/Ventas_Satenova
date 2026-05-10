@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == 'z8rZ4tE4E1ZBFzqKY9dQ93Mou5k1' ||
+        request.auth.token.get('email', '') == 'proyectos@satenova.com' ||
+        request.auth.token.get('email', '') == 'ventasatenova@gmail.com' ||
+        request.auth.token.get('email', '').lower() == 'proyectos@satenova.com' ||
+        request.auth.token.get('email', '').lower() == 'ventasatenova@gmail.com' ||
+        ('email' in request.auth.token && request.auth.token.email == 'proyectos@satenova.com') ||
+        ('email' in request.auth.token && request.auth.token.email == 'ventasatenova@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connectivity test
+    match /test/connection {
+      allow read: if true;
+    }
+
+    // Admins collection
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      allow create: if isSignedIn() && 
+                     (request.auth.token.email.lower() in ['proyectos@satenova.com', 'ventasatenova@gmail.com']) && 
+                     request.auth.uid == adminId;
+      allow update, delete: if false; // Only manageable via Console or Function
+    }
+
+    // Categories
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+      
+      function isValidCategory(data) {
+        return data.keys().hasAll(['id', 'name']) && 
+               data.id is string && data.id.size() <= 100 &&
+               data.name is string && data.name.size() <= 100 &&
+               (!('orderIndex' in data) || data.orderIndex is number);
+      }
+      
+      allow create: if isAdmin() && isValidCategory(request.resource.data);
+      allow update: if isAdmin() && isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Brands
+    match /brands/{brandId} {
+      allow read: if true;
+      allow write: if isAdmin();
+      
+      function isValidBrand(data) {
+        return data.keys().hasAll(['id', 'name']) && 
+               data.id is string && data.id.size() <= 100 &&
+               data.name is string && data.name.size() <= 100 &&
+               (!('logo' in data) || data.logo is string);
+      }
+      
+      allow create: if isAdmin() && isValidBrand(request.resource.data);
+      allow update: if isAdmin() && isValidBrand(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Products
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      function isValidProduct(data) {
+        return data.keys().hasAll(['id', 'name', 'price', 'categoryId']) &&
+               data.id is string && data.id.size() <= 100 &&
+               data.name is string && data.name.size() <= 100 &&
+               data.price is number && data.price >= 0 &&
+               data.categoryId is string &&
+               (!('description' in data) || data.description is string) &&
+               (!('image' in data) || data.image is string) &&
+               (!('inStock' in data) || data.inStock is bool) &&
+               (!('orderIndex' in data) || data.orderIndex is number);
+      }
+
+      allow create: if isAdmin() && isValidProduct(request.resource.data);
+      allow update: if isAdmin() && isValidProduct(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Requests
+    match /requests/{requestId} {
+      allow read: if isAdmin();
+      
+      function isValidRequest(data) {
+        return data.keys().hasAll(['tipo', 'cliente', 'resumen_pedido', 'total_estimado', 'timestamp', 'createdAt']) &&
+               data.tipo in ['VALORACION', 'PEDIDO'] &&
+               data.cliente is map &&
+               data.cliente.nombre is string && data.cliente.nombre.size() <= 100 &&
+               data.resumen_pedido is list &&
+               data.resumen_pedido.size() > 0 &&
+               data.total_estimado is number &&
+               data.timestamp is string &&
+               data.createdAt == request.time;
+      }
+      
+      allow create: if isValidRequest(request.resource.data);
+      allow delete: if isAdmin();
+      allow update: if false; // Requests are immutable once sent
+    }
+
+    // Settings
+    match /settings/{settingId} {
+      allow read: if true; // Publicly readable for now (to get admin email if needed)
+      allow write: if isAdmin();
+
+      function isValidSetting(data) {
+        return data.keys().hasAll(['adminEmail', 'updatedAt']) &&
+               data.adminEmail is string && data.adminEmail.size() <= 200 &&
+               data.updatedAt == request.time;
+      }
+
+      allow create, update: if isAdmin() && isValidSetting(request.resource.data);
+    }
+  }
+}
