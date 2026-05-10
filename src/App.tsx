@@ -37,6 +37,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import emailjs from '@emailjs/browser';
 import { initializeApp } from 'firebase/app';
 import { 
   getFirestore, 
@@ -828,21 +829,35 @@ export default function App() {
     };
 
     try {
-      const response = await fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestData: testData })
-      });
+      const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+      const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+      const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
 
-      const data = await response.json();
-
-      if (response.ok) {
-        setTestEmailStatus({ type: 'success', message: '¡Correo de prueba enviado con éxito! Revisa tu bandeja de entrada.' });
-      } else {
-        setTestEmailStatus({ type: 'error', message: data.error || 'Error al enviar el correo.' });
+      if (!serviceId || !templateId || !publicKey) {
+        throw new Error('Faltan variables de configuración de EmailJS en Settings (Service ID, Template ID o Public Key).');
       }
-    } catch (err) {
-      setTestEmailStatus({ type: 'error', message: 'Error de red al conectar con el servidor.' });
+
+      const emailParams = {
+        tipo: 'TEST',
+        cliente_nombre: 'TEST ADMIN: ' + (currentUser.displayName || currentUser.email),
+        cliente_email: currentUser.email,
+        cliente_telefono: '000000000',
+        resumen: 'Producto de Prueba (1 unidades)',
+        total: '100 €',
+        to_email: adminEmail || currentUser.email
+      };
+
+      await emailjs.send(serviceId, templateId, emailParams, publicKey);
+
+      setTestEmailStatus({ type: 'success', message: '¡Correo de prueba enviado con éxito! Revisa tu bandeja de entrada.' });
+    } catch (err: any) {
+      console.error("Error EmailJS:", err);
+      setTestEmailStatus({ 
+        type: 'error', 
+        message: err.message.includes('public key') 
+          ? 'Error: La Public Key de EmailJS es inválida o no se ha configurado en Settings.' 
+          : err.message || 'Error al enviar el correo con EmailJS.' 
+      });
     } finally {
       setIsTestEmailLoading(false);
     }
@@ -874,22 +889,34 @@ export default function App() {
       // Enviamos los datos a Firestore
       await addDoc(collection(db, 'requests'), finalRequest);
 
-      // Enviamos notificación por email vía Backend
+      // Enviamos notificación por email vía EmailJS
       try {
-        const emailResponse = await fetch('/api/send-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ requestData: finalRequest })
-        });
-        
-        if (!emailResponse.ok) {
-          const errorData = await emailResponse.json();
-          console.warn("Notificación por email no enviada:", errorData.error);
-        } else {
+        const resumenPedido = cart.map(item => 
+          `${item.name} (${item.type === 'system' ? `${item.m2}m²` : `${item.units} unidades`})`
+        ).join(', ');
+
+        const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+        const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+        const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+
+        const emailParams = {
+          tipo: formData.tipo,
+          cliente_nombre: formData.nombre,
+          cliente_email: formData.email,
+          cliente_telefono: formData.telefono,
+          resumen: resumenPedido,
+          total: `${totalPrice.toFixed(2)} €`,
+          to_email: adminEmail || 'ventasatenova@gmail.com'
+        };
+
+        if (serviceId && templateId && publicKey) {
+          await emailjs.send(serviceId, templateId, emailParams, publicKey);
           console.log("Notificación por email enviada con éxito.");
+        } else {
+          console.warn("EmailJS no enviado: faltan variables de entorno (Service, Template o Public Key).");
         }
       } catch (emailError) {
-        console.warn("Error de red al intentar enviar email:", emailError);
+        console.warn("Error al intentar enviar email con EmailJS:", emailError);
       }
 
       console.log("--- SOLICITUD ENVIADA A FIRESTORE ---");
